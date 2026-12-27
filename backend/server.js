@@ -16,25 +16,51 @@ dotenv.config({ path: path.join(__dirname, ".env") });
 
 mongoose.set("strictQuery", true);
 
-const app = express();
-
-app.use(
-  cors({
-    origin: true,
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  })
-);
-app.use(express.json({ limit: "4mb" }));
-
 const cleanEnv = (v, fallback = "") =>
   String(v ?? fallback).trim().replace(/^["']|["']$/g, "");
 
 const PORT = Number(cleanEnv(process.env.PORT, "4000")) || 4000;
 const getJwtSecret = () => cleanEnv(process.env.JWT_SECRET, "dev-secret-change-me");
-const FRONTEND_URL = cleanEnv(process.env.FRONTEND_URL, "http://localhost:3000");
+const FRONTEND_URL = cleanEnv(process.env.FRONTEND_URL, "https://twiggy-urxm.onrender.com");
 const BACKEND_URL = cleanEnv(process.env.BACKEND_URL, `http://127.0.0.1:${PORT}`);
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://twiggy-urxm.onrender.com",
+  "https://twiggy-app.vercel.app",
+  "http://localhost:3000",
+  "http://localhost:3005",
+  "http://127.0.0.1:3000",
+  "http://127.0.0.1:3005",
+];
+
+const envOrigins = cleanEnv(process.env.ALLOWED_ORIGINS)
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const allowedOrigins = new Set([
+  ...DEFAULT_ALLOWED_ORIGINS,
+  FRONTEND_URL,
+  ...envOrigins,
+]);
+
+const app = express();
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origin not allowed by CORS: ${origin}`));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
+app.use(express.json({ limit: "4mb" }));
 
 function generateOrderId() {
   return `ORD-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
@@ -319,7 +345,7 @@ app.get("/api/auth/google/callback", async (req, res) => {
 
     res.redirect(`${FRONTEND_URL}?token=${encodeURIComponent(signToken(user))}`);
   } catch (err) {
-    res.redirect(`${FRONTEND_URL}?authError=${encodeURIComponent(err.message)}`);
+    res.redirect(`${FRONTEND_URL}?authError=${encodeURIComponent(err?.message || "OAuth failed")}`);
   }
 });
 
@@ -550,7 +576,8 @@ app.use((_req, res) => {
 
 app.use((err, _req, res, _next) => {
   console.error("Unhandled Express error:", err);
-  res.status(500).json({ error: err?.message || "Internal server error" });
+  const isCors = String(err?.message || "").startsWith("Origin not allowed by CORS");
+  res.status(isCors ? 403 : 500).json({ error: err?.message || "Internal server error" });
 });
 
 async function startServer() {
@@ -561,8 +588,8 @@ async function startServer() {
     console.warn("Order index sync note:", err?.message || err);
   }
   startOrderSimulator(Order);
-  app.listen(PORT, () => {
-    console.log(`Twiggy backend running on :${PORT}`);
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Twiggy backend running on 0.0.0.0:${PORT}`);
   });
 }
 
