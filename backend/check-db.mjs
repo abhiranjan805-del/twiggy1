@@ -1,0 +1,10 @@
+﻿import "dotenv/config";
+import mongoose from "mongoose";
+import { connectDB } from "./db.js";
+await connectDB();
+const db = mongoose.connection.db;
+console.log("restaurants:", await db.collection("restaurants").countDocuments());
+console.log("sample rest:", await db.collection("restaurants").findOne({}, { projection: { name: 1, city: 1, externalId: 1, isOpen: 1 } }));
+console.log("dishes:", await db.collection("dishes").countDocuments());
+console.log("sample dish:", await db.collection("dishes").findOne({}, { projection: { name: 1, price: 1, diet: 1, isVeg: 1, restaurantExternalId: 1, restaurantId: 1 } }));
+await mongoose.disconnect();

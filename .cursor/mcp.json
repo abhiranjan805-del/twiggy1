@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "http://localhost:4200/mcp"
+    }
+  }
+}
